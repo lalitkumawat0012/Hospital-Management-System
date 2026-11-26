@@ -1,7 +1,9 @@
+#include <algorithm>
 #include <cctype>
 #include <iostream>
 #include <limits>
 #include <string>
+#include <vector>
 
 using namespace std;
 
@@ -14,15 +16,11 @@ struct Patient {
     string diagnosis;
     string doctor;
     bool admitted;
-    Patient* next;
-
-    Patient()
-        : id(0), age(0), admitted(true), next(NULL) {}
 };
 
 class HospitalManagementSystem {
 private:
-    Patient* head;
+    vector<Patient> patients;
     bool inputClosed;
 
     string readLine(const string& prompt) {
@@ -85,25 +83,21 @@ private:
         return value;
     }
 
-    Patient* findById(int id) const {
-        Patient* current = head;
-        while (current != NULL) {
-            if (current->id == id) {
-                return current;
+    Patient* findById(int id) {
+        for (size_t i = 0; i < patients.size(); ++i) {
+            if (patients[i].id == id) {
+                return &patients[i];
             }
-            current = current->next;
         }
         return NULL;
     }
 
-    Patient* findByName(const string& name) const {
+    Patient* findByName(const string& name) {
         string searchName = toLower(name);
-        Patient* current = head;
-        while (current != NULL) {
-            if (toLower(current->name) == searchName) {
-                return current;
+        for (size_t i = 0; i < patients.size(); ++i) {
+            if (toLower(patients[i].name) == searchName) {
+                return &patients[i];
             }
-            current = current->next;
         }
         return NULL;
     }
@@ -142,69 +136,6 @@ private:
              << "\n";
     }
 
-    Patient* splitList(Patient* list) {
-        if (list == NULL || list->next == NULL) {
-            return NULL;
-        }
-
-        Patient* slow = list;
-        Patient* fast = list->next;
-        while (fast != NULL && fast->next != NULL) {
-            slow = slow->next;
-            fast = fast->next->next;
-        }
-
-        Patient* secondHalf = slow->next;
-        slow->next = NULL;
-        return secondHalf;
-    }
-
-    bool comesBefore(const Patient* first, const Patient* second, int sortBy) const {
-        if (sortBy == 1) {
-            return first->id <= second->id;
-        }
-        if (sortBy == 2) {
-            string firstName = toLower(first->name);
-            string secondName = toLower(second->name);
-            return firstName == secondName
-                ? first->id <= second->id
-                : firstName < secondName;
-        }
-        return first->age == second->age
-            ? first->id <= second->id
-            : first->age <= second->age;
-    }
-
-    Patient* mergeLists(Patient* first, Patient* second, int sortBy) {
-        Patient dummy;
-        Patient* tail = &dummy;
-
-        while (first != NULL && second != NULL) {
-            if (comesBefore(first, second, sortBy)) {
-                tail->next = first;
-                first = first->next;
-            } else {
-                tail->next = second;
-                second = second->next;
-            }
-            tail = tail->next;
-        }
-
-        tail->next = first != NULL ? first : second;
-        return dummy.next;
-    }
-
-    Patient* mergeSort(Patient* list, int sortBy) {
-        if (list == NULL || list->next == NULL) {
-            return list;
-        }
-
-        Patient* secondHalf = splitList(list);
-        Patient* firstSorted = mergeSort(list, sortBy);
-        Patient* secondSorted = mergeSort(secondHalf, sortBy);
-        return mergeLists(firstSorted, secondSorted, sortBy);
-    }
-
     void registerPatient() {
         cout << "\n--- Patient Registration ---\n";
         int id = readInteger("Enter patient ID: ", 1, numeric_limits<int>::max());
@@ -216,22 +147,22 @@ private:
             return;
         }
 
-        Patient* patient = new Patient();
-        patient->id = id;
-        patient->name = readRequiredLine("Enter patient name: ");
-        patient->age = readInteger("Enter age (0-130): ", 0, 130);
-        patient->gender = readRequiredLine("Enter gender: ");
-        patient->phone = readRequiredLine("Enter phone number: ");
-        patient->diagnosis = readRequiredLine("Enter diagnosis: ");
-        patient->doctor = readRequiredLine("Enter attending doctor: ");
+        Patient patient;
+        patient.id = id;
+        patient.name = readRequiredLine("Enter patient name: ");
+        patient.age = readInteger("Enter age (0-130): ", 0, 130);
+        patient.gender = readRequiredLine("Enter gender: ");
+        patient.phone = readRequiredLine("Enter phone number: ");
+        patient.diagnosis = readRequiredLine("Enter diagnosis: ");
+        patient.doctor = readRequiredLine("Enter attending doctor: ");
+        int status = readInteger("Enter status (1 = admitted, 2 = discharged): ", 1, 2);
 
         if (inputClosed) {
-            delete patient;
             return;
         }
 
-        patient->next = head;
-        head = patient;
+        patient.admitted = status == 1;
+        patients.push_back(patient);
         cout << "Patient registered successfully.\n";
     }
 
@@ -334,48 +265,50 @@ private:
             return;
         }
 
-        head = mergeSort(head, sortBy);
+        sort(patients.begin(), patients.end(),
+             [this, sortBy](const Patient& first, const Patient& second) {
+                 if (sortBy == 1) {
+                     return first.id < second.id;
+                 }
+                 if (sortBy == 2) {
+                     string firstName = toLower(first.name);
+                     string secondName = toLower(second.name);
+                     return firstName == secondName
+                         ? first.id < second.id
+                         : firstName < secondName;
+                 }
+                 return first.age == second.age
+                     ? first.id < second.id
+                     : first.age < second.age;
+             });
 
         int admittedCount = 0;
         int dischargedCount = 0;
-        Patient* current = head;
-        while (current != NULL) {
-            if (current->admitted) {
+        for (size_t i = 0; i < patients.size(); ++i) {
+            if (patients[i].admitted) {
                 ++admittedCount;
             } else {
                 ++dischargedCount;
             }
-            current = current->next;
         }
 
         cout << "\nPatient Report\n"
              << "Total patients: " << admittedCount + dischargedCount
              << " | Admitted: " << admittedCount
              << " | Discharged: " << dischargedCount << "\n";
-        if (head == NULL) {
+        if (patients.empty()) {
             cout << "No patient records available.\n";
             return;
         }
 
         printTableHeader();
-        current = head;
-        while (current != NULL) {
-            printPatientRow(current);
-            current = current->next;
+        for (size_t i = 0; i < patients.size(); ++i) {
+            printPatientRow(&patients[i]);
         }
     }
 
 public:
-    HospitalManagementSystem() : head(NULL), inputClosed(false) {}
-
-    ~HospitalManagementSystem() {
-        Patient* current = head;
-        while (current != NULL) {
-            Patient* next = current->next;
-            delete current;
-            current = next;
-        }
-    }
+    HospitalManagementSystem() : inputClosed(false) {}
 
     void run() {
         while (!inputClosed) {
